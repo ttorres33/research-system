@@ -1,7 +1,7 @@
 # Tests
 
 Plain `unittest` from the standard library, no test packages. Run them with an
-interpreter that has the plugin's requirements installed (`requests`, `PyYAML`), for
+interpreter that has the plugin's requirements installed (`requests`, `PyYAML`, `pypdf`), for
 example the one the cron jobs use.
 
 ## Running
@@ -38,6 +38,9 @@ The suite makes no network calls and writes only to temporary directories.
 | `test_digest.py` | Paper rendering for arXiv and Scholar entries, section layout, replacing a topic's pending line |
 | `test_fetch_papers.py` | `main()` against a scratch research root with the harvest, Scholar and the clock replaced: routing by mode and category, catch-up, harvest failure, Sundays, unsupported syntax, same-day reruns |
 | `test_apply_claude_triage.py` | Batch preparation, applying kept lists to the digest, malformed and missing agent results, the processed guard |
+| `test_split_pdf_by_sections.py` | Coalescing outline sections into 4-15 page chunks, the page-run fallback, the outline walk (same-page bookmarks, page-0 gap, unresolvable entries, unreadable outline) on stubbed and real PDFs |
+| `test_merge_section_summaries.py` | Merging section summaries: header from tags, title and date across sections, bodies kept whole without frontmatter, one Key Findings block for the whole paper, missing-summary refusal, exit codes |
+| `test_check_pdf_split.py` | The one-agent-or-split decision: page count, the Read tool's 20 MB limit, both at once, unreadable file, usage |
 | `test_keyword_dryrun.py` | The dry run's per-topic report and flags, `--volumes`, the no-harvest exit code |
 
 ## Not covered by unit tests

@@ -51,50 +51,39 @@ For each item in the queue:
    - Example: `Research/AI & Productivity/Sources/paper.pdf` → `Research/AI & Productivity/Notes/paper.md`
    - If summary exists, skip (already processed)
 
-3. **Check PDF size and conditionally split:**
-   - Get file size in bytes: `stat -f%z "$pdf_path"`
+3. **Decide whether to split, then summarize:**
+   - Run: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/check_pdf_split.py "$pdf_path"`
+     - Prints `{"pages": N, "bytes": B, "split": true|false, "reason": "..."}`. A PDF is split when it has more than 40 pages, or is 20 MB or larger (the Read tool refuses larger files); otherwise one agent reads it whole. An `error` key means the file could not be opened: skip it with that reason
    - Calculate output path: change `Sources/file.pdf` to `Notes/file.md`
 
-   **If size ≥ 5242880 bytes (5 MB) - Large PDF:**
+   **If `split` is true - Large PDF:**
    - Set `is_large_pdf = true`
    - Generate unique timestamp: `date +%s`
    - Create temp directories:
      - Section PDFs: `/tmp/research-sections-{timestamp}`
      - Section summaries: `/tmp/research-summaries-{timestamp}`
    - Run: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/split_pdf_by_sections.py "$pdf_path" "/tmp/research-sections-$timestamp"`
-     - This splits PDF into section files (000_Introduction.pdf, 001_Methods.pdf, etc.)
+     - This splits the PDF into chunks of about 4-15 pages along its outline (000_Introduction.pdf, 001_Methods.pdf, etc.), or 15-page runs when it has no outline. Each chunk's `title` in the JSON output lists the sections it covers
    - List section PDF files in numerical order
    - For each section PDF, spawn a research-summarizer agent IN PARALLEL:
-     - Use Task tool with subagent_type="research-system:research-summarizer"
+     - Use the Agent tool (named Task in older Claude Code releases) with subagent_type="research-system:research-summarizer"
      - Pass PDF path: `/tmp/research-sections-{timestamp}/00X_SectionName.pdf`
-     - Pass output path: `/tmp/research-summaries-{timestamp}/00X_SectionName.md`
+     - Pass output path: `/tmp/research-summaries-{timestamp}/00X_SectionName.md` (same name as the PDF, `.md` extension; the merge below matches them by name)
    - Wait for all agents to complete
-   - Aggregate section summaries:
-     - Read all section summary files to extract from frontmatter:
-       - All tags (combine and deduplicate, keep top 5-10 most relevant)
-       - Title from first section's frontmatter
-       - Date from first section's frontmatter (if found)
-     - Create final frontmatter header:
-       ```markdown
-       ---
-       tags: [aggregated, deduplicated, tags]
-       title: "Title from first section"
-       date: "Date from first section (if found)"
-       ---
-       ```
-     - Write frontmatter to output path in Notes/ folder
-     - Use bash to append all section summaries (strip their frontmatter):
-       ```bash
-       for file in /tmp/research-summaries-{timestamp}/*.md; do
-         sed '1,/^---$/d; 1,/^---$/d' "$file" >> "$output_path"
-       done
-       ```
+   - Merge the section summaries into the Notes file. Write all three paths out in full (each bash call starts a fresh shell, so do not rely on shell variables between steps):
+     ```bash
+     python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/merge_section_summaries.py "/tmp/research-sections-[timestamp]" "/tmp/research-summaries-[timestamp]" "[output_path]"
+     ```
+     Python writes the header (tags shared by the most sections, title and date from the first section that has them), appends the section bodies in order with their frontmatter removed, and moves every chunk's `## Key Findings` block into one block after the first section. Do not strip frontmatter or concatenate the files by hand.
+     - Exit code 2 with `missing summary for` / `is empty` / `cannot read` lines names each section whose summary is missing, empty or unreadable; nothing was written. Re-run those sections' agents and call the merge again
+     - Exit code 1 means nothing could be merged; treat the summary as failed (skip with reason)
+     - A `warning:` line names a section the agent wrote without frontmatter; its text is kept whole, so the merged file is still complete
    - Cleanup: `rm -rf "/tmp/research-sections-{timestamp}" "/tmp/research-summaries-{timestamp}"`
 
-   **If size < 5242880 bytes (5 MB) - Small PDF:**
+   **If `split` is false - Small PDF:**
    - Set `is_large_pdf = false`
    - Spawn single research-summarizer agent:
-     - Use Task tool with subagent_type="research-system:research-summarizer"
+     - Use the Agent tool with subagent_type="research-system:research-summarizer"
      - Pass PDF path: `$pdf_path`
      - Pass output path directly to Notes/ folder (no temp file needed)
    - Wait for agent to complete
@@ -146,7 +135,7 @@ keepers into the digest. Run it before Step 6 so the archived and linked digest 
    manifest to get the batch file paths for the next step. If the manifest is empty, every
    candidate has aged out of the harvest files; go straight to step 5.
 
-4. **Spawn one agent per batch file, in parallel,** using the Task tool. Each agent receives
+4. **Spawn one agent per batch file, in parallel,** using the Agent tool. Each agent receives
    the batch file path (not its content) and these instructions:
    ```
    Review arXiv papers against the user's research topics.
@@ -401,6 +390,8 @@ Next Steps:
 - **Queue empty**: Continue to completion, note in final report
 - **PDF not found**: Skip with warning, continue processing others, include in final report
 - **Summary generation fails**: Log error, skip that PDF, continue with others, include in final report
+- **`check_pdf_split.py` or `split_pdf_by_sections.py` prints an `error`** (exit code 1): skip that PDF with the message, continue with others, include in final report
+- **`merge_section_summaries.py` exits 2**: a section's summary is missing, empty or unreadable (the message names it); re-run that section's agent and merge again. Exit 1 means nothing could be merged; skip that PDF with the reason
 - **Config file not found**: Show error with setup instructions, cannot continue
 - **Permission errors**: Show clear error message with file path, note in final report
 - **calculate_dates.py fails**: Fall back to system date command, continue
@@ -416,7 +407,7 @@ Next Steps:
 ## Notes
 
 - This command processes the queue created by monitor_sources.py cron job
-- Summaries are generated in parallel using Task tool for efficiency
+- Summaries are generated in parallel using the Agent tool for efficiency
 - The research-today.md file is regenerated each time (overwrites previous)
 - Queue is only cleared after successful processing of all items
 - **Always respect the link format setting** - this ensures compatibility with user's markdown viewer

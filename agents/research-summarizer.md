@@ -14,7 +14,7 @@ Create a bullet-point summary of a research paper or paper section.
 
 **Process:**
 
-1. Read the PDF in chunks (10-15 pages at a time) using Read tool's offset and limit parameters
+1. Read the PDF with the Read tool (one call; it returns the whole file, and the commands split anything over 40 pages before it reaches you)
 2. Extract paper title and publication date from the first page/section (if available)
 3. Identify the section(s) in this PDF
 4. Create 3-7 bullet points per section summarizing key points. For each section, capture any quantitative results: performance metrics, effect sizes, statistical significance, comparative results, or other numerical findings

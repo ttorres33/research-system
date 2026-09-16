@@ -26,7 +26,7 @@ The Research System automates your research workflow in a simple daily cycle:
 - **Keyword Dry Run**: `/test-keywords` shows what each keyword matches against the last week of arXiv papers before it reaches a digest
 - **PDF Monitoring**: Automatically detects new PDFs you save to Sources/ folders
 - **AI Summarization**: Generates concise bullet-point summaries with semantic tags
-- **Large PDF Handling**: Automatically splits papers ≥5 MB into sections to avoid context overflow
+- **Large PDF Handling**: Papers with more than 40 pages, or of 20 MB and over, are split into chunks of about 4-15 pages, each summarized by its own agent; anything shorter goes to a single agent
 - **Conference Proceedings Support**: Extract individual papers from multi-paper proceedings
 - **Intelligent Filtering**: Removes irrelevant papers based on your business focus
 - **Flexible Integration**: Works standalone or with task management systems
@@ -124,11 +124,12 @@ This command:
 
 ### Large Paper Handling
 
-The system automatically handles large papers (≥5 MB) by:
-1. Detecting file size before processing
-2. Splitting into sections using PDF structure (outline/bookmarks) or standard academic sections
-3. Processing each section separately to avoid context overflow
-4. Cleaning up temporary files after summarization
+The system automatically handles large papers by:
+1. Checking the page count and file size before processing. A paper with more than 40 pages is split; so is any file of 20 MB or more, which the Read tool refuses to open. Everything else goes to a single summarizer agent, which reads the whole PDF in one call
+2. Splitting into chunks of about 4-15 pages along the PDF's outline (bookmarks), or into 15-page chunks when it has none
+3. Summarizing each chunk with its own agent
+4. Merging the chunk summaries into one note: one set of tags, the title and date from the first chunk that has them, and one Key Findings section for the whole paper
+5. Cleaning up temporary files after summarization
 
 This happens automatically in both:
 - `/generate-research-digest` (automated queue processing)

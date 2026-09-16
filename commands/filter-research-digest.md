@@ -72,7 +72,7 @@ For efficient processing of large digests:
 
 ### 4b. Spawn parallel agents
 
-1. **Spawn one agent per section** using Task tool
+1. **Spawn one agent per section** using the Agent tool (named Task in older Claude Code releases)
 2. Each agent receives:
    - Path to the section temp file (NOT the content)
    - Filter criteria from config
