@@ -506,6 +506,8 @@ class SearchScholarQueryTests(unittest.TestCase):
     def test_a_query_with_no_results_returns_an_empty_list(self):
         _, results = self.search({"error": "Google hasn't returned any results for this query."})
         self.assertEqual(results, [])
+        _, results = self.search({"organic_results": None})
+        self.assertEqual(results, [])
 
 
 if __name__ == "__main__":
