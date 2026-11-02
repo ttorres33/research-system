@@ -190,7 +190,7 @@ Filtered digest: daily-digests/2025-11-02-filtered.md
 
 - For large digests (>100 papers), use parallel agent processing
 - Process in batches of ~30-50 papers per agent for optimal performance
-- Sunday digests typically have 200-300 papers and benefit most from this approach
+- Sunday digests have several hundred Google Scholar papers (up to 20 per keyword) and benefit most from this approach
 - Filtering happens at the paper level (title + snippet analysis)
 - Run `/generate-research-digest` before this command so the arXiv sections are complete; this command refuses a digest whose Claude review is still pending
 - More specific filter criteria = better results

@@ -22,9 +22,21 @@
 
 ### Optional Settings
 
-- **google_scholar.max_results**: Scholar papers per keyword per week (default: 10)
+- **google_scholar.max_results**: Scholar results asked for per keyword search (default and
+  maximum: 20, SerpAPI's limit). A search costs the same however many results it asks for,
+  and anything past this number is never seen, so lower it only to shrink Sunday digests
   - arXiv has no per-keyword cap: every new paper is harvested once a day and matched per
     topic (see keywords.md below); an old `arxiv:` block in config.yaml is ignored
+
+- **google_scholar.searches_per_sunday**: the most Scholar searches in one day (default: 50).
+  Each unique keyword across all topics costs one search a Sunday. 50 keeps a month with
+  five Sundays inside SerpAPI's free 250. With more unique keywords than this, the ones
+  searched longest ago go first and the rest wait a week. A second run on the same Sunday
+  shares the same budget and never repeats a keyword already searched that day
+
+- **google_scholar.search_days** (default: 7): only sets the earliest year searched (the
+  year of today minus this many days). Results are sorted newest first, so it does not
+  limit them to the last week
 
 - **links.format**: Choose your link style
   - `obsidian`: Use `[[wiki-links]]` (for Obsidian users)
@@ -175,6 +187,7 @@ will match dozens of unrelated papers a week unless the topic has categories:
 
 4. **Adjust as needed**:
    - Add/remove keywords, categories and modes in keywords.md
-   - Adjust google_scholar.max_results
+   - Adjust google_scholar.max_results (Sunday digest size) and
+     google_scholar.searches_per_sunday (SerpAPI quota)
    - Refine the Claude review with each topic's `looking for` line; refine the Sunday
      filter with `/update-research-filters`

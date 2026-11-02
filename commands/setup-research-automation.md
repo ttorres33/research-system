@@ -87,7 +87,9 @@ once before this step.
    ```
    Now some search keywords for "[topic name]". These are optional for topics Claude will
    read, but they are also how Google Scholar searches this topic on Sundays: a topic
-   with no keywords gets no Google Scholar search.
+   with no keywords gets no Google Scholar search, and each unique keyword costs one
+   search a Sunday (at most 50 a Sunday on SerpAPI's free tier; past that, keywords take
+   turns).
 
    Tips:
    - Matching is whole-word and case-insensitive, with no stemming: "worker" does not match "workers"
@@ -209,7 +211,8 @@ serpapi:
   api_key: "[serpapi_key]"
 
 google_scholar:
-  max_results: 10
+  max_results: 20
+  searches_per_sunday: 50
   search_days: 7
 
 paths:

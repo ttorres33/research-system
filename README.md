@@ -100,7 +100,7 @@ This command:
 2. Review the digest and download interesting PDFs to topic folders
 
 ### Sunday Special (Google Scholar Day)
-- Large digest (~200-300 papers from Google Scholar)
+- Large digest (several hundred papers from Google Scholar: up to 20 per keyword)
 - Run `/generate-research-digest` first, then `/filter-research-digest` to remove irrelevant papers (the filter refuses a digest whose Claude review is still pending)
 - If still too many, run `/update-research-filters` to refine criteria
 
@@ -176,6 +176,7 @@ research-directory/
 │   ├── .research-queue.json
 │   ├── .seen_arxiv_papers.json
 │   ├── .seen_scholar_papers.json
+│   ├── .scholar_queries.json   # When each Google Scholar keyword was last searched
 │   ├── .processed_pdfs.json
 │   ├── .arxiv_harvest_state.json   # Last arXiv date stamp harvested
 │   ├── arxiv-harvest/          # New arXiv papers, last 7 days (for the dry run and the review)
@@ -224,9 +225,9 @@ LLM-filter half and a keyword-filter half.
 
 - **arXiv**: Harvested through OAI-PMH, two to five requests a day, no key needed. arXiv asks for one request every three seconds, which the harvester honours
 - **Google Scholar** (via SerpAPI): Free tier allows 250 searches/month
-  - Weekly searches only (Sundays)
-  - With 10 topics × 4 Sundays = ~40 searches/month
-  - Plenty of room for most research needs
+  - Searches run on Sundays only: one search per unique keyword across all your topics, each asking for 20 results. A keyword listed by two topics is searched once
+  - At most 50 searches a Sunday (`searches_per_sunday` in config.yaml), which keeps a five-Sunday month at 250. With more unique keywords than that, the ones searched longest ago go first and the rest wait a week, so every keyword still gets its turn
+  - `/test-keywords` shows how many unique keywords your topics have against the budget
 
 ## Tips
 

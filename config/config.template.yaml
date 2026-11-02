@@ -5,8 +5,9 @@ serpapi:
   api_key: ""  # Get from https://serpapi.com/ (required for Google Scholar)
 
 google_scholar:
-  max_results: 10    # Papers per keyword per week
-  search_days: 7     # Look back N days (weekly search on Sundays)
+  max_results: 20          # Results per keyword search (SerpAPI's maximum; costs the same as fewer)
+  searches_per_sunday: 50  # Most searches a Sunday; 50 x 5 Sundays = SerpAPI's free 250 a month
+  search_days: 7           # Only sets the earliest year searched (today minus N days)
 
 paths:
   research_root: "."                    # Base directory for research files

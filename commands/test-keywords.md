@@ -31,7 +31,14 @@ not affected.
 
 ## Step 3: Explain the Output
 
-For each topic the script prints the number of new papers per day in its categories,
+The output starts with two Google Scholar lines: how many unique keywords the topics have
+(a keyword listed by two topics is searched once), and how that compares with the Sunday
+budget (`searches_per_sunday`, default 50). Each unique keyword costs one SerpAPI search a
+Sunday. Past the budget, the extra keywords take turns sitting out a Sunday, so they are
+still searched, just less often. These lines need only keywords.md, so they appear even
+when there are no harvest files.
+
+For each topic the script then prints the number of new papers per day in its categories,
 then one line per keyword with hits per day and up to five sample titles, and for a
 Claude-mode topic the number of papers the review would read each day.
 
@@ -46,7 +53,11 @@ Walk the user through what stands out:
   stemmed every word across all fields, and that was the source of most off-topic papers
   in digests, so whole-word matching is strict on purpose.
 - **Keywords flagged `UNSUPPORTED`** use arXiv API syntax the matcher does not support
-  (`cat:`, `ti:`, `*`). They are skipped by the daily run until fixed.
+  (`cat:`, `ti:`, `*`). The arXiv matching skips them until they are fixed, but Google
+  Scholar still searches them as written, so they still cost a Scholar search.
+- **Unique keywords over the Scholar budget**: say how many sit out each Sunday. If that
+  bothers the user, the options are fewer or merged keywords, or a higher
+  `searches_per_sunday` (above 50, a five-Sunday month can run out of SerpAPI's free 250).
 - **Claude review size** is shown per topic and, on the last line, in total: Claude reads
   each paper once however many Claude topics could take it. A topic over 60 a day is one
   the wizard would put in keyword mode; a total up to about 100 a day is a quick morning step.

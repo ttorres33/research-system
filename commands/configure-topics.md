@@ -67,7 +67,8 @@ Category suggestions are better when based on where a topic's papers actually la
    If that fails too, continue without evidence and say so.
 3. From the output, note for each topic: the primary categories in brackets before its
    sample titles (that is where the keywords' hits live), keywords flagged `high volume`
-   or `no hits`, and any `UNSUPPORTED` keyword.
+   or `no hits`, and any `UNSUPPORTED` keyword. Also note the two Google Scholar lines at
+   the top: the number of unique keywords against the Sunday budget.
 
 ## Step 3: Walk Through Each Topic
 
@@ -202,6 +203,11 @@ Do not write anything until every topic is done.
 
 For each topic: mode, categories, and the first sentence of the brief; show the two halves
 of a split topic together. Then:
+- The Google Scholar cost from the final dry run's first lines: unique keywords against the
+  Sunday budget (`searches_per_sunday`, default 50). Each unique keyword costs one SerpAPI
+  search a Sunday, and keywords repeated across topics, such as the two halves of a split,
+  are searched once. If the count is over the budget, say how many keywords sit out each
+  Sunday in turn
 - Where the backup is
 - That the next scheduled run uses the new settings, and each morning
   `/generate-research-digest` runs the Claude review for Claude-mode topics

@@ -6,6 +6,7 @@ config/keywords.md
 .research-data/
 .seen_arxiv_papers.json
 .seen_scholar_papers.json
+.scholar_queries.json
 .processed_pdfs.json
 .research-queue.json
 scripts/**/.seen_*.json

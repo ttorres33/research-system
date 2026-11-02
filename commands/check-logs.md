@@ -82,7 +82,10 @@ Recent activity:
 - "keyword skipped" → a keyword uses unsupported syntax (`cat:`, `ti:`, `*`); fix it in keywords.md
 - "await the Claude review" → normal for Claude-mode topics; `/generate-research-digest` completes them
 - "config.yaml: the 'arxiv' section ... is no longer used" → harmless; remove the block from config.yaml to silence it
-- "No API key" or "SerpAPI" errors → Google Scholar won't work
+- "[Scholar N/M] ... -> 20 returned, 14 new" → one line per Google Scholar search on Sundays; "(all new: ...)" means that keyword probably had more new papers than one search returns
+- "refused (429)" → SerpAPI's monthly searches ran out; Scholar stopped for the run and the unsearched keywords go first next Sunday. "refused (401)" → the SerpAPI key is wrong or revoked
+- "Google Scholar skipped: no SerpAPI key in config.yaml" → add `serpapi.api_key` to use Google Scholar
+- "Scholar ... -> failed" → one search failed (network, timeout); the rest of the run continued and that keyword goes first next Sunday
 - "file not found" or "No such file" → Run `/fix-scheduled-scripts`
 - No recent entries → Cron job may not be running
 

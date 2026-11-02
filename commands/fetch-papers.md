@@ -26,7 +26,10 @@ Manually trigger paper fetching from arXiv and Google Scholar instead of waiting
      new papers not seen before
    - Per topic: its mode and categories, the size of its pool, keyword matches, and the
      number of papers set aside for the Claude review
-   - Google Scholar results per topic on Sundays, or "skipped: no keywords"
+   - On Sundays, one Google Scholar line per keyword searched (results returned, how many
+     were new, and "all new" when the keyword probably has more than one search can
+     return), how many keywords wait for next Sunday, and "skipped: no keywords" for
+     topics without any
    - Any note that will appear at the top of the digest (harvest failure, capped catch-up,
      unsupported keyword syntax)
    - Path to the created digest file, and the candidates file if a Claude review is pending
@@ -39,7 +42,7 @@ Manually trigger paper fetching from arXiv and Google Scholar instead of waiting
 Fetch Papers Complete
 
 arXiv harvest: [N] records since [date], [M] new papers
-Google Scholar: [Searched / Skipped (not Sunday) / No API key]
+Google Scholar: [Searched N of M queries, K wait for next Sunday / Skipped (not Sunday) / No API key / Stopped by SerpAPI after N]
 
 Per topic:
 - [Topic]: [K] keyword matches, [C] waiting for the Claude review
@@ -67,7 +70,7 @@ Digest created: [path to daily-digests/YYYY-MM-DD.md]
 
 ## Notes
 
-- Google Scholar searches only run on Sundays (to conserve API quota) and only for topics with keywords
+- Google Scholar searches only run on Sundays (to conserve API quota) and only for topics with keywords: one search per unique keyword, at most `searches_per_sunday` (default 50) a day. A manual run on a Sunday shares that day's budget with the cron run and never repeats a keyword already searched that day
 - arXiv is harvested every time through OAI-PMH: everything announced since the last run, in two to five requests, then matched per topic by categories and mode
 - Results are written to `daily-digests/YYYY-MM-DD.md`; papers for Claude-mode topics are written to `.research-data/claude-candidates/YYYY-MM-DD.json` and reviewed by `/generate-research-digest`
 - Duplicate papers (seen before) are automatically filtered out

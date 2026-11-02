@@ -2,7 +2,8 @@
 
 Define your research topics here. Each topic has a name, optional keywords, and two
 optional settings that control how new arXiv papers are picked for it. Google Scholar
-(Sundays) always searches by keyword, so a topic with no keywords gets no Scholar search.
+(Sundays) always searches by keyword, so a topic with no keywords gets no Scholar search,
+and each unique keyword across all topics costs one Scholar search a Sunday.
 `/configure-topics` sets the settings interactively and converts an older file.
 
 ## Example Topic: AI & Productivity

@@ -119,6 +119,24 @@ def load_topics(path):
     return parse_topics(path.read_text())
 
 
+def scholar_queries(topics):
+    """[(keyword, topic name)]: every keyword Google Scholar searches, once each, in file order.
+
+    Runs of whitespace collapse to one space; that text is both what SerpAPI receives and
+    the key in the Scholar query history. A keyword listed by two topics belongs to the
+    first: the later topic would get nothing new from the same search anyway. Keywords the
+    arXiv matcher cannot parse are included, because Scholar takes them as they are.
+    """
+    queries, seen = [], set()
+    for topic in topics:
+        for keyword in topic.keywords:
+            text = " ".join(keyword.split())
+            if text and text not in seen:
+                seen.add(text)
+                queries.append((text, topic.name))
+    return queries
+
+
 def topics_as_json(topics):
     return json.dumps([
         dict(asdict(topic), uses_keywords=topic.uses_keywords, uses_claude=topic.uses_claude) for topic in topics

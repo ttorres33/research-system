@@ -48,6 +48,19 @@ class DryRunTests(unittest.TestCase):
         code, out = self.run_cli("--keywords", str(self.keywords), "--data-dir", str(self.data_dir))
         self.assertEqual(code, 1)
         self.assertIn("No harvest files found", out)
+        self.assertIn("Google Scholar (Sundays): 3 unique queries.", out, "the Scholar cost needs only keywords.md")
+
+    def test_scholar_cost_within_the_budget(self):
+        self.keywords.write_text(KEYWORDS + '\n## Care again\n- "informal support"\n')
+        _, out = self.run_cli("--keywords", str(self.keywords), "--data-dir", str(self.data_dir))
+        self.assertIn("Google Scholar (Sundays): 3 unique queries (1 repeated keyword line searched only once).\n"
+                      "  Budget 50 a Sunday: every query runs each Sunday, at most 15 searches a month", out)
+
+    def test_scholar_cost_over_the_budget(self):
+        self.keywords.write_text("## Many\n" + "".join(f"- k{i}\n" for i in range(56)))
+        _, out = self.run_cli("--keywords", str(self.keywords), "--data-dir", str(self.data_dir))
+        self.assertIn("Google Scholar (Sundays): 56 unique queries.\n  Budget 50 a Sunday: 6 queries sit out each "
+                      "Sunday in turn. At most 250 searches a month (SerpAPI free tier: 250).", out)
 
     def test_report_flags_and_samples(self):
         ah.HarvestStore(self.data_dir).add(PAPERS)
@@ -80,6 +93,7 @@ class DryRunTests(unittest.TestCase):
         self.assertIn("primary/day", out)
         self.assertIn("cs.HC", out)
         self.assertIn("Using 1 harvest day(s)", out, "--days 0 is clamped to 1")
+        self.assertNotIn("Google Scholar", out, "--volumes never reads keywords.md")
 
 
 if __name__ == "__main__":

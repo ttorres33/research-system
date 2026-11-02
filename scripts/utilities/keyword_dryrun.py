@@ -5,7 +5,8 @@ Reads the harvest files fetch_papers.py keeps under {research_root}/.research-da
 arxiv-harvest/ (the last seven days) and runs every topic's keywords over them with the
 same matcher the daily run uses. Prints, per topic, the size of its category pool per
 day and, per keyword, hits per day with sample titles, so an over-broad phrase such as
-"active learning" shows itself before it fills a digest.
+"active learning" shows itself before it fills a digest. It starts with what the topics
+cost on Google Scholar each Sunday, which needs only keywords.md.
 
 Options:
   --harvest        fetch yesterday's papers from arXiv into memory first (not saved, so the
@@ -28,9 +29,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "automation"))
 
 from arxiv_harvest import HarvestError, HarvestStore, harvest, utc_today  # noqa: E402
-from config import data_dir as config_data_dir, load_config  # noqa: E402
+from config import data_dir as config_data_dir, load_config, scholar_settings  # noqa: E402
 from keyword_match import QueryError, parse  # noqa: E402
-from topics import load_topics  # noqa: E402
+from topics import load_topics, scholar_queries  # noqa: E402
 
 HIGH_VOLUME_PER_DAY = 20      # a keyword matching more than this a day is probably a false friend
 CLAUDE_POOL_PER_DAY = 60      # above this, the wizard suggests keyword mode instead of Claude mode
@@ -71,6 +72,21 @@ def print_volumes(by_day):
         print(f"{category:18} {primary[category] / n:12.1f} {count / n:11.1f}")
 
 
+def print_scholar_cost(topics, settings):
+    """What the topics cost on Google Scholar: one search per unique keyword each Sunday."""
+    queries = scholar_queries(topics)
+    repeats = sum(len(t.keywords) for t in topics) - len(queries)
+    print(f"Google Scholar (Sundays): {len(queries)} unique queries"
+          + (f" ({repeats} repeated keyword line{'s' if repeats != 1 else ''} searched only once)." if repeats else "."))
+    if len(queries) > settings.budget:
+        print(f"  Budget {settings.budget} a Sunday: {len(queries) - settings.budget} queries sit out each Sunday "
+              f"in turn. At most {settings.budget * 5} searches a month (SerpAPI free tier: 250).")
+    else:
+        print(f"  Budget {settings.budget} a Sunday: every query runs each Sunday, at most {len(queries) * 5} "
+              "searches a month (SerpAPI free tier: 250).")
+    print()
+
+
 def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument("--harvest", action="store_true")
@@ -80,9 +96,14 @@ def main():
     args.add_argument("--days", type=int, default=7)
     opts = args.parse_args()
 
-    data_dir = opts.data_dir or config_data_dir(load_config())
+    config = None if opts.data_dir else load_config()
+    data_dir = opts.data_dir or config_data_dir(config)
     keywords_path = opts.keywords or (data_dir / "keywords.md")
     days = max(1, opts.days)
+
+    if not opts.volumes:
+        topics = load_topics(keywords_path)
+        print_scholar_cost(topics, scholar_settings(config))
 
     by_day = load_days(HarvestStore(data_dir), days, opts.harvest)
     if not by_day:
@@ -96,7 +117,6 @@ def main():
         print_volumes(by_day)
         return 0
 
-    topics = load_topics(keywords_path)
     day_label = " ".join(f"{d[5:]:>6}" for d in days)
     claimed = {d: set() for d in days}          # ids keyword topics take, first topic wins
     claude_pool = {d: set() for d in days}      # ids Claude would read once, any Claude topic

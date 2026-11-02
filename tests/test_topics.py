@@ -107,6 +107,17 @@ class ParseTopicsTests(unittest.TestCase):
             self.assertIn("/setup-research-automation", str(ctx.exception))
 
 
+class ScholarQueriesTests(unittest.TestCase):
+    def test_keeps_file_order_and_gives_a_repeat_to_the_first_topic(self):
+        topics = tp.parse_topics('## A\n- "x y"\n- z\n\n## B\n- "x   y"\n- w\n- z\n\n## C\nmode: claude\n')
+        self.assertEqual(tp.scholar_queries(topics), [('"x y"', "A"), ("z", "A"), ("w", "B")],
+                         "whitespace collapses before repeats are found; a keywordless topic adds nothing")
+
+    def test_unsupported_keywords_are_still_searched(self):
+        topics = tp.parse_topics("## A\n- cat:cs.HC AND support\n")
+        self.assertEqual(tp.scholar_queries(topics), [("cat:cs.HC AND support", "A")])
+
+
 class CommandLineTests(unittest.TestCase):
     def test_prints_topics_as_json(self):
         import json

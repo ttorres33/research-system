@@ -5,8 +5,11 @@ Fetch papers from arXiv and Google Scholar and write the daily digest.
 arXiv: one OAI-PMH harvest of everything new since the last run (see arxiv_harvest.py),
 then per-topic matching. A topic in keyword mode gets whole-word keyword matches; a topic
 in Claude mode gets its new papers recorded as candidates for the Claude review that
-/generate-research-digest runs; "both" does both. Google Scholar runs on Sundays, by
-keyword, unchanged.
+/generate-research-digest runs; "both" does both.
+
+Google Scholar runs on Sundays: one search per unique keyword across all topics, at most
+`searches_per_sunday` a day (SerpAPI's free tier is 250 a month). When there are more
+keywords than that, the ones searched longest ago go first and the rest wait a week.
 """
 
 import argparse
@@ -16,19 +19,25 @@ import re
 import sys
 import time
 import warnings
+from collections import Counter
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import serpapi
 
 from arxiv_harvest import HarvestError, HarvestStore, harvest, utc_today
-from config import data_dir as config_data_dir, load_config
+from config import data_dir as config_data_dir, load_config, scholar_settings
 from digest import TopicSection, has_content, paper_entry, write_digest
 from keyword_match import QueryError, parse as parse_keyword
-from topics import load_topics
+from topics import load_topics, scholar_queries
 
 CANDIDATES_DIR = "claude-candidates"
 CANDIDATES_KEEP_DAYS = 7
+SCHOLAR_HISTORY_FILE = ".scholar_queries.json"
+SCHOLAR_STOP_CODES = (401, 429)   # bad key, or out of searches: no later search can succeed
+SCHOLAR_PAUSE_SECONDS = 2
+SCHOLAR_TIMEOUT_SECONDS = 30
 
 
 def setup_logging():
@@ -99,79 +108,187 @@ def save_seen_papers(config, seen_urls):
         }, f, indent=2)
 
 
-def search_google_scholar(keywords, config, api_key, max_results=5, days_back=7):
-    """Search Google Scholar for papers matching keywords"""
-    # Search each keyword separately and combine results
-    # This prevents overly broad OR queries
-    all_papers = []
-    seen_urls = set()
+def load_scholar_history(config):
+    """{query text: datetime of its last successful Google Scholar search}."""
+    path = config_data_dir(config) / SCHOLAR_HISTORY_FILE
+    if not path.exists():
+        return {}
+    try:
+        stored = json.loads(path.read_text()).get("queries", {})
+    except (ValueError, AttributeError) as e:
+        logging.getLogger(__name__).warning("Scholar history %s unreadable (%s); every query counts as never searched", path, e)
+        return {}
+    history = {}
+    for query, stamp in stored.items():
+        try:
+            history[query] = datetime.fromisoformat(stamp)
+        except (TypeError, ValueError):
+            continue
+    return history
 
-    # Load previously seen papers to avoid duplicates across runs
-    previously_seen = load_seen_papers(config)
-    print(f"  [DEBUG] Loaded {len(previously_seen)} previously seen Google Scholar URLs", flush=True)
 
-    # Calculate date range
-    end_date = datetime.now()
-    start_date = end_date - timedelta(days=days_back)
+def save_scholar_history(config, history, current_queries):
+    """Write the history for the queries keywords.md still has; deleted or rewritten ones drop out."""
+    tracking_file = config_data_dir(config) / SCHOLAR_HISTORY_FILE
 
-    client = serpapi.Client(api_key=api_key)
+    with open(tracking_file, 'w') as f:
+        json.dump({
+            'queries': {q: history[q].isoformat() for q in current_queries if q in history},
+            'last_updated': datetime.now().isoformat()
+        }, f, indent=2)
 
-    for i, keyword in enumerate(keywords, 1):
-        print(f"  [Scholar {i}/{len(keywords)}] Searching: {keyword[:80]}...", flush=True)
 
-        # Respect SerpAPI rate limit: free tier allows 50 searches/hour
-        # Add 2 second delay to be conservative (allows ~1800 searches/hour max)
-        if i > 1:
-            time.sleep(2)
+def choose_scholar_queries(queries, history, budget, today):
+    """(chosen, waiting, searched_today) for this run.
 
-        params = {
-            "engine": "google_scholar",
-            "q": keyword,  # Each line is searched individually
-            "num": max_results,
-            "as_ylo": start_date.year,  # Year low
-            "scisbd": 1  # Sort by date (most recent first)
-        }
+    `queries` is scholar_queries() output. The budget counts searches per calendar day, so
+    a rerun on the same Sunday only gets what the earlier run left, and never repeats a query
+    already searched today. The rest go oldest search first, never-searched ones before all
+    of them; file order breaks ties. Timestamps within a run increase (each search pauses
+    first), so the queries that waited move back through the file week by week.
+    """
+    searched_today = sum(1 for stamp in history.values() if stamp.date() == today)
+    remaining = [(position, query, name) for position, (query, name) in enumerate(queries)
+                 if query not in history or history[query].date() != today]
+    remaining.sort(key=lambda item: (history.get(item[1], datetime.min), item[0]))
+    allowance = max(0, budget - searched_today)
+    chosen = [(query, name) for _, query, name in remaining[:allowance]]
+    waiting = [(query, name) for _, query, name in remaining[allowance:]]
+    return chosen, waiting, searched_today
 
-        results = client.search(params)
 
-        if 'organic_results' in results:
-            for result in results['organic_results']:
-                # Skip duplicates (both from this run and previous runs)
-                url = result.get('link', '')
-                if url in seen_urls or url in previously_seen:
-                    continue
+def search_scholar_query(client, query, num, year):
+    """One Google Scholar search through SerpAPI; returns its organic results.
 
-                # Get publication info
-                pub_info = result.get('publication_info', {})
-                summary = pub_info.get('summary', '') if pub_info else ''
+    Pauses first, so searches are at least SCHOLAR_PAUSE_SECONDS apart. SerpAPI answers a
+    query with no results with only an `error` key, hence the default.
+    """
+    time.sleep(SCHOLAR_PAUSE_SECONDS)
+    results = client.search({
+        "engine": "google_scholar",
+        "q": query,
+        "num": num,
+        "as_ylo": year,   # earliest year
+        "scisbd": 1,      # sorted by date added, newest first
+    })
+    return results.get("organic_results", []) or []
 
-                # Extract year from summary
-                year_match = re.search(r'\b(20\d{2})\b', summary)
-                year = year_match.group(1) if year_match else 'Unknown'
 
-                # Add the paper
-                all_papers.append({
-                    'title': result.get('title', 'No title'),
-                    'authors': pub_info.get('authors', [{}])[0].get('name', 'Unknown') if pub_info.get('authors') else 'Unknown',
-                    'year': year,
-                    'snippet': result.get('snippet', ''),
-                    'url': url,
-                    'citations': result.get('inline_links', {}).get('cited_by', {}).get('total', 0),
-                    'source': 'Google Scholar'
-                })
-                seen_urls.add(url)
+def scholar_entry(result):
+    """The digest's paper dict for one Google Scholar result."""
+    pub_info = result.get('publication_info') or {}
+    year_match = re.search(r'\b(20\d{2})\b', pub_info.get('summary', ''))
+    authors = pub_info.get('authors')
+    return {
+        'title': result.get('title', 'No title'),
+        'authors': authors[0].get('name', 'Unknown') if authors else 'Unknown',
+        'year': year_match.group(1) if year_match else 'Unknown',
+        'snippet': result.get('snippet', ''),
+        'url': result.get('link', ''),
+        'citations': result.get('inline_links', {}).get('cited_by', {}).get('total', 0),
+        'source': 'Google Scholar'
+    }
 
-    # Save all seen URLs (merge with previously seen)
-    all_seen = previously_seen.union(seen_urls)
-    print(f"  [DEBUG] Saving {len(all_seen)} total URLs ({len(previously_seen)} previous + {len(seen_urls)} new)", flush=True)
-    print(f"  [DEBUG] Filtered out {len(previously_seen.intersection(seen_urls))} duplicate URLs during search", flush=True)
-    save_seen_papers(config, all_seen)
 
-    return all_papers
+@dataclass
+class ScholarRun:
+    budget: int
+    queries: list                                   # scholar_queries(): every unique keyword
+    skipped: str = ""                               # why the pass did not run
+    chosen: int = 0
+    searched: int = 0                               # successful searches
+    searched_today: int = 0                         # by earlier runs today
+    waiting: list = field(default_factory=list)     # (query, topic) that lost out to the budget
+    failures: int = 0
+    stop: str = ""                                  # SerpAPI's reason, when it refused and the pass stopped
+    stopped_after: int = 0                          # queries tried before the refused one
+    entries: dict = field(default_factory=dict)     # topic name -> paper dicts, in keyword order
+    history: dict = field(default_factory=dict)
+    seen: set = field(default_factory=set)
+
+    @property
+    def ran(self):
+        return not self.skipped
+
+    @property
+    def papers(self):
+        return sum(len(e) for e in self.entries.values())
+
+
+def run_scholar(config, topics, settings):
+    """Search this Sunday's share of the topics' keywords. Writes nothing: the caller saves
+    the seen URLs and the history after the digest is written."""
+    run = ScholarRun(budget=settings.budget, queries=scholar_queries(topics))
+    api_key = (config.get('serpapi') or {}).get('api_key')
+    if not api_key:
+        run.skipped = "no SerpAPI key in config.yaml"
+    elif not run.queries:
+        run.skipped = "no topic has keywords"
+    if run.skipped:
+        print(f"\nGoogle Scholar skipped: {run.skipped}", flush=True)
+        return run
+
+    now = local_now()
+    run.history = load_scholar_history(config)
+    chosen, run.waiting, run.searched_today = choose_scholar_queries(run.queries, run.history, settings.budget, now.date())
+    run.chosen = len(chosen)
+    run.seen = load_seen_papers(config)
+    print(f"\nGoogle Scholar: {len(chosen)} of {len(run.queries)} unique queries this run (budget {settings.budget}"
+          + (f", {run.searched_today} already searched today" if run.searched_today else "")
+          + f"); {len(run.waiting)} wait for next Sunday", flush=True)
+
+    year = (now - timedelta(days=settings.search_days)).year
+    client = serpapi.Client(api_key=api_key, timeout=SCHOLAR_TIMEOUT_SECONDS)
+    by_query = {}
+    for i, (query, topic_name) in enumerate(chosen, 1):
+        label = f"  [Scholar {i}/{len(chosen)}] '{topic_name}': {query}"
+        try:
+            results = search_scholar_query(client, query, settings.num, year)
+        except serpapi.HTTPError as e:
+            if e.status_code in SCHOLAR_STOP_CODES:
+                run.stop = scrub_secrets(str(e.error or e))
+                run.stopped_after = i - 1
+                print(f"{label} -> refused ({e.status_code}): {run.stop}. Google Scholar stops for this run.", flush=True)
+                break
+            run.failures += 1
+            print(f"{label} -> failed: {type(e).__name__}: {scrub_secrets(str(e))}", flush=True)
+            continue
+        except Exception as e:
+            run.failures += 1
+            print(f"{label} -> failed: {type(e).__name__}: {scrub_secrets(str(e))}", flush=True)
+            continue
+        run.history[query] = local_now()
+        run.searched += 1
+        fresh = []
+        for result in results:
+            url = result.get('link', '')
+            if url in run.seen:
+                continue
+            run.seen.add(url)
+            fresh.append(scholar_entry(result))
+        by_query[query] = fresh
+        full = len(results) >= settings.num and len(fresh) == len(results)
+        print(f"{label} -> {len(results)} returned, {len(fresh)} new"
+              + (f" (all new: probably more than {settings.num} since its last search)" if full else ""), flush=True)
+
+    for query, topic_name in run.queries:
+        if query in by_query:
+            run.entries.setdefault(topic_name, []).extend(by_query[query])
+    return run
+
+
+def save_scholar_run(config, run):
+    if run.ran:
+        save_seen_papers(config, run.seen)
+        save_scholar_history(config, run.history, [query for query, _ in run.queries])
+
+
+def local_now():
+    return datetime.now()
 
 
 def today_is_sunday():
-    return datetime.now().weekday() == 6
+    return local_now().weekday() == 6
 
 
 def scrub_secrets(message):
@@ -310,7 +427,7 @@ def main(argv=None):
             logger.warning('topic "%s": %s', topic.name, warning)
     print(f"Found {len(topics)} topics", flush=True)
 
-    today = datetime.now().strftime('%Y-%m-%d')
+    today = local_now().strftime('%Y-%m-%d')
     today_utc = utc_today()
     is_weekly = today_is_sunday()
     notes = []
@@ -354,7 +471,6 @@ def main(argv=None):
     claimed = set()
     sections = []
     claude_topics = []
-    scholar_failures = 0
     scholar_skipped = 0
     keyword_problems = []
 
@@ -375,27 +491,26 @@ def main(argv=None):
             print(f"  arXiv: {len(pool)} new papers in the topic's categories, {len(matched)} keyword matches", flush=True)
 
         topic_notes = []
-        if is_weekly:
-            if not topic.keywords:
-                scholar_skipped += 1
-                topic_notes.append("Google Scholar skipped for this topic: no keywords")
-                print("  Google Scholar skipped: no keywords", flush=True)
-            else:
-                try:
-                    scholar_papers = search_google_scholar(
-                        topic.keywords,
-                        config,
-                        config['serpapi']['api_key'],
-                        config['google_scholar']['max_results'],
-                        config['google_scholar']['search_days']
-                    )
-                    entries.extend(scholar_papers)
-                    print(f"  Found {len(scholar_papers)} papers from Google Scholar", flush=True)
-                except Exception as e:
-                    print(f"  Error searching Google Scholar: {type(e).__name__}: {scrub_secrets(str(e))}", flush=True)
-                    scholar_failures += 1
+        if is_weekly and not topic.keywords:
+            scholar_skipped += 1
+            topic_notes.append("Google Scholar skipped for this topic: no keywords")
+            print("  Google Scholar skipped: no keywords", flush=True)
 
         sections.append(TopicSection(topic.name, entries, 0, topic_notes))
+
+    # --- Google Scholar: one pass over every unique keyword, within the Sunday budget ---
+    scholar = None
+    if is_weekly:
+        settings = scholar_settings(config)
+        for warning in settings.warnings:
+            logger.warning("config.yaml: %s", warning)
+        scholar = run_scholar(config, topics, settings)
+        waiting = Counter(name for _, name in scholar.waiting)
+        for section in sections:
+            section.entries.extend(scholar.entries.get(section.name, []))
+            if waiting[section.name]:
+                section.notes.append(f"{waiting[section.name]} of this topic's Google Scholar keywords wait for "
+                                     f"next Sunday (weekly budget of {settings.budget}).")
 
     # --- Claude pool: every unclaimed new paper in any Claude topic's categories, once ---
     candidates = claude_pool(new_papers, claude_topics, previously_seen | claimed)
@@ -424,9 +539,13 @@ def main(argv=None):
     if keyword_problems:
         notes.append("Some keywords use syntax the matcher does not support and were skipped: "
                      + "; ".join(keyword_problems) + ".")
-    if is_weekly and scholar_failures:
-        notes.append(f"Google Scholar failed for {scholar_failures} of {len(topics)} topics; see fetch_papers.log.")
-    elif is_weekly and harvest_failed:
+    if scholar and scholar.stop:
+        notes.append(f"SerpAPI refused Google Scholar searches after {scholar.stopped_after} of {scholar.chosen} "
+                     f"queries ({scholar.stop}); the rest go first next Sunday.")
+    if scholar and scholar.failures:
+        notes.append(f"Google Scholar failed for {scholar.failures} quer{'y' if scholar.failures == 1 else 'ies'}; "
+                     "see fetch_papers.log.")
+    if harvest_failed and scholar and scholar.ran and not scholar.stop and not scholar.failures:
         notes.append("Google Scholar results are unaffected.")
     note = " ".join(notes) if notes else None
 
@@ -439,12 +558,19 @@ def main(argv=None):
     # and the papers come back next run instead of vanishing.
     total_papers = write_digest(sections, digest_path, note=note, empty_message=empty_message, today=today)
     save_seen_arxiv_papers(config, previously_seen | newly_seen)
+    if scholar:
+        save_scholar_run(config, scholar)
     candidates_path = write_candidates(config, today, store, claude_topics, candidates, digest_path)
 
     marker = "⚠" if note else "✓"
     print(f"\n{marker} Generated digest with {total_papers} papers: {digest_path}", flush=True)
     if candidates_path:
         print(f"  {len(candidates)} papers await the Claude review in {candidates_path}; run /generate-research-digest", flush=True)
+    if scholar and scholar.ran:
+        print(f"  Google Scholar: searched {scholar.searched} of {len(scholar.queries)} queries (budget {scholar.budget}), "
+              f"{scholar.papers} papers"
+              + (f"; {scholar.searched_today} already searched today" if scholar.searched_today else "")
+              + (f"; {len(scholar.waiting)} wait for next Sunday" if scholar.waiting else ""), flush=True)
     if scholar_skipped:
         print(f"  Google Scholar skipped for {scholar_skipped} topic(s) without keywords", flush=True)
     if note:
