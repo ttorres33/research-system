@@ -50,6 +50,21 @@ class DryRunTests(unittest.TestCase):
         self.assertIn("No harvest files found", out)
         self.assertIn("Google Scholar (Sundays): 3 unique queries.", out, "the Scholar cost needs only keywords.md")
 
+    def test_missing_keywords_file_is_a_message_not_a_traceback(self):
+        self.keywords.unlink()
+        code, out = self.run_cli("--keywords", str(self.keywords), "--data-dir", str(self.data_dir))
+        self.assertEqual(code, 1)
+        self.assertIn(f"Keywords file not found at {self.keywords}", out)
+
+    def test_bad_scholar_settings_are_shown(self):
+        config = {"paths": {"research_root": self.tmp.name, "data": ".research-data"},
+                  "google_scholar": {"searches_per_sunday": 0}}
+        with mock.patch.object(kd, "load_config", return_value=config):
+            _, out = self.run_cli("--keywords", str(self.keywords))
+        self.assertIn("  Budget 50 a Sunday: every query runs each Sunday, at most 15 searches a month (SerpAPI free tier: 250).\n"
+                      "  warning: config.yaml: google_scholar.searches_per_sunday 0 is not a whole number of 1 or more; "
+                      "using 50\n", out)
+
     def test_scholar_cost_within_the_budget(self):
         self.keywords.write_text(KEYWORDS + '\n## Care again\n- "informal support"\n')
         _, out = self.run_cli("--keywords", str(self.keywords), "--data-dir", str(self.data_dir))

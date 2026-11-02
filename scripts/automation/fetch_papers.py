@@ -201,7 +201,6 @@ class ScholarRun:
     waiting: list = field(default_factory=list)     # (query, topic) that lost out to the budget
     failures: int = 0
     stop: str = ""                                  # SerpAPI's reason, when it refused and the pass stopped
-    stopped_after: int = 0                          # queries tried before the refused one
     entries: dict = field(default_factory=dict)     # topic name -> paper dicts, in keyword order
     history: dict = field(default_factory=dict)
     seen: set = field(default_factory=set)
@@ -247,7 +246,6 @@ def run_scholar(config, topics, settings):
         except serpapi.HTTPError as e:
             if e.status_code in SCHOLAR_STOP_CODES:
                 run.stop = scrub_secrets(str(e.error or e))
-                run.stopped_after = i - 1
                 print(f"{label} -> refused ({e.status_code}): {run.stop}. Google Scholar stops for this run.", flush=True)
                 break
             run.failures += 1
@@ -540,7 +538,7 @@ def main(argv=None):
         notes.append("Some keywords use syntax the matcher does not support and were skipped: "
                      + "; ".join(keyword_problems) + ".")
     if scholar and scholar.stop:
-        notes.append(f"SerpAPI refused Google Scholar searches after {scholar.stopped_after} of {scholar.chosen} "
+        notes.append(f"SerpAPI refused Google Scholar searches after {scholar.searched} of {scholar.chosen} "
                      f"queries ({scholar.stop}); the rest go first next Sunday.")
     if scholar and scholar.failures:
         notes.append(f"Google Scholar failed for {scholar.failures} quer{'y' if scholar.failures == 1 else 'ies'}; "

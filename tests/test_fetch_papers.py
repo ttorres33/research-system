@@ -349,7 +349,8 @@ class FetchPapersTests(unittest.TestCase):
         self.assertNotIn('S:"shared idea"', second)
 
     def test_scholar_refusal_stops_the_pass_and_keeps_what_was_fetched(self):
-        self.scholar_topic(3)
+        self.scholar_topic(4)
+        self.config["google_scholar"]["searches_per_sunday"] = 3
 
         def refuse_second(client, query, num, year):
             if query == "k2":
@@ -363,9 +364,25 @@ class FetchPapersTests(unittest.TestCase):
         self.assertIn("### https://example.org/k1", text, "results fetched before the stop are kept")
         self.assertIn("SerpAPI refused Google Scholar searches after 1 of 3 queries (Your account has run out of searches.); "
                       "the rest go first next Sunday.", text)
-        self.assertNotIn("wait for next Sunday (weekly budget", text, "the stop note covers the unreached queries")
-        self.assertEqual(sorted(self.scholar_history()), ["k1"], "k2 and k3 get no timestamp, so they go first next time")
+        self.assertIn("_1 of this topic's Google Scholar keywords wait for next Sunday (weekly budget of 3)._", text,
+                      "only k4 lost out to the budget; the stop note covers k3, which was chosen but not reached")
+        self.assertEqual(sorted(self.scholar_history()), ["k1"], "k2, k3 and k4 get no timestamp, so they go first next time")
         self.assertNotIn("SECRET123", out.getvalue() + text)
+
+    def test_a_refusal_after_a_failed_search_counts_only_the_searches_that_worked(self):
+        self.scholar_topic(4)
+
+        def fail_then_refuse(client, query, num, year):
+            if query == "k2":
+                raise serpapi.HTTPConnectionError(requests.exceptions.ConnectionError("connection reset"))
+            if query == "k3":
+                raise serpapi_error(429, b'{"error": "Your account has run out of searches."}', "Too Many Requests")
+            return []
+        with self.running(records=[], sunday=True, scholar=fail_then_refuse):
+            fp.main([])
+        text = self.digest()
+        self.assertIn("SerpAPI refused Google Scholar searches after 1 of 4 queries", text, "k1 only; k2 failed")
+        self.assertIn("Google Scholar failed for 1 query; see fetch_papers.log.", text)
 
     def test_scholar_refusal_without_a_json_body_reports_the_scrubbed_message(self):
         self.scholar_topic(2)
@@ -467,6 +484,28 @@ class FetchPapersTests(unittest.TestCase):
         with self.running(records=[], sunday=True) as scholar_mock:
             fp.main([])
         self.assertEqual({c.args[2] for c in scholar_mock.call_args_list}, {20})
+
+
+class SearchScholarQueryTests(unittest.TestCase):
+    """The one function that calls SerpAPI, which FetchPapersTests replaces."""
+
+    def search(self, response):
+        client = mock.Mock()
+        client.search.return_value = response
+        with mock.patch.object(fp.time, "sleep") as sleep:
+            results = fp.search_scholar_query(client, '"knowledge work"', 20, 2026)
+        sleep.assert_called_once_with(fp.SCHOLAR_PAUSE_SECONDS)
+        return client, results
+
+    def test_sends_the_google_scholar_search_settings(self):
+        client, results = self.search({"organic_results": [scholar_result("https://example.org/a")]})
+        client.search.assert_called_once_with(
+            {"engine": "google_scholar", "q": '"knowledge work"', "num": 20, "as_ylo": 2026, "scisbd": 1})
+        self.assertEqual([r["link"] for r in results], ["https://example.org/a"])
+
+    def test_a_query_with_no_results_returns_an_empty_list(self):
+        _, results = self.search({"error": "Google hasn't returned any results for this query."})
+        self.assertEqual(results, [])
 
 
 if __name__ == "__main__":

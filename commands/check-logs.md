@@ -83,7 +83,7 @@ Recent activity:
 - "await the Claude review" → normal for Claude-mode topics; `/generate-research-digest` completes them
 - "config.yaml: the 'arxiv' section ... is no longer used" → harmless; remove the block from config.yaml to silence it
 - "[Scholar N/M] ... -> 20 returned, 14 new" → one line per Google Scholar search on Sundays; "(all new: ...)" means that keyword probably had more new papers than one search returns
-- "refused (429)" → SerpAPI's monthly searches ran out; Scholar stopped for the run and the unsearched keywords go first next Sunday. "refused (401)" → the SerpAPI key is wrong or revoked
+- "refused (429)" → SerpAPI's monthly searches ran out, or its hourly limit was hit (the message after the code says which); Scholar stopped for the run and the unsearched keywords go first next Sunday. "refused (401)" → the SerpAPI key is wrong or revoked
 - "Google Scholar skipped: no SerpAPI key in config.yaml" → add `serpapi.api_key` to use Google Scholar
 - "Scholar ... -> failed" → one search failed (network, timeout); the rest of the run continued and that keyword goes first next Sunday
 - "file not found" or "No such file" → Run `/fix-scheduled-scripts`

@@ -84,6 +84,8 @@ def print_scholar_cost(topics, settings):
     else:
         print(f"  Budget {settings.budget} a Sunday: every query runs each Sunday, at most {len(queries) * 5} "
               "searches a month (SerpAPI free tier: 250).")
+    for warning in settings.warnings:
+        print(f"  warning: config.yaml: {warning}")
     print()
 
 
@@ -102,7 +104,11 @@ def main():
     days = max(1, opts.days)
 
     if not opts.volumes:
-        topics = load_topics(keywords_path)
+        try:
+            topics = load_topics(keywords_path)
+        except FileNotFoundError as e:
+            print(e)
+            return 1
         print_scholar_cost(topics, scholar_settings(config))
 
     by_day = load_days(HarvestStore(data_dir), days, opts.harvest)
