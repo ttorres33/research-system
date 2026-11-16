@@ -40,8 +40,8 @@ The Research System automates your research workflow in a simple daily cycle:
 
 In Claude Code, run:
 ```
-/plugin marketplace add ttorres33/teresa-torres-plugins
-/plugin install research-system
+/plugin marketplace add https://github.com/ttorres33/teresa-torres-plugins.git
+/plugin install research-system@teresa-torres-plugins
 ```
 
 **Option B: Manual Installation**
