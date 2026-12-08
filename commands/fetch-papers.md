@@ -16,9 +16,11 @@ Manually trigger paper fetching from arXiv and Google Scholar instead of waiting
 
 ## Step 2: Run Fetch Script
 
+**Check the plugin's Python environment first:** run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/env_status.sh`. If it doesn't print `ready`, show the user its message and stop.
+
 1. **Run the fetch script:**
    ```bash
-   cd ${CLAUDE_PLUGIN_ROOT}/scripts/automation && python3 fetch_papers.py
+   cd ${CLAUDE_PLUGIN_ROOT}/scripts/automation && ~/.claude/research-system-config/venv/bin/python fetch_papers.py
    ```
 
 2. **Capture output** - the script will show:

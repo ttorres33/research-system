@@ -11,9 +11,10 @@ Guide you through complete setup of the research automation system.
 ## Step 1: Welcome and Detect Installation
 
 1. Welcome user: "Welcome to Research System setup! I'll help you configure automated paper discovery and summarization."
-2. Check Python dependencies:
-   - Run `pip3 list | grep -E "(requests|serpapi|PyYAML|pypdf)"`
-   - If any missing, show installation command: `pip3 install -r ${CLAUDE_PLUGIN_ROOT}/requirements.txt`
+2. Build the plugin's Python environment:
+   - Read `${CLAUDE_PLUGIN_ROOT}/commands/fix-scheduled-scripts.md` and follow its "Step 2: The Plugin's Python Environment": check the environment, check for uv, show the build commands and ask, then build on the user's yes. Every script the plugin runs, and both cron jobs, use `~/.claude/research-system-config/venv/bin/python`
+   - If the check prints `ready`, or the build finishes and the check then prints `ready`: go on to Step 2
+   - If uv isn't installed, the build fails, or the user says no: stop setup here, before asking anything else. Every later step needs the environment (the cron jobs in Step 7, the test fetch and dry run in Step 8). Tell the user to run `/setup-research-automation` again once uv is installed or the build works
 
 ## Step 2: Gather Basic Configuration
 
@@ -284,10 +285,10 @@ A split pair shares one folder, named after the topic without its ` (LLM filter)
 
 ```bash
 # Research paper discovery - [fetch_time]
-[fetch_time cron] * * * cd ~/.claude/research-system-config/plugin/scripts/automation && python3 fetch_papers.py >> [research_root]/.research-data/fetch_papers.log 2>&1
+[fetch_time cron] * * * cd ~/.claude/research-system-config/plugin/scripts/automation && ~/.claude/research-system-config/venv/bin/python fetch_papers.py >> [research_root]/.research-data/fetch_papers.log 2>&1
 
 # PDF monitoring - [monitor_time]
-[monitor_time cron] * * * cd ~/.claude/research-system-config/plugin/scripts/automation && python3 monitor_sources.py >> [research_root]/.research-data/monitor_sources.log 2>&1
+[monitor_time cron] * * * cd ~/.claude/research-system-config/plugin/scripts/automation && ~/.claude/research-system-config/venv/bin/python monitor_sources.py >> [research_root]/.research-data/monitor_sources.log 2>&1
 ```
 
 3. Ask user for confirmation:
@@ -296,17 +297,32 @@ I'll add these cron jobs to your crontab. The jobs will:
 - Fetch new papers daily at [fetch_time]
 - Monitor for new PDFs at [monitor_time]
 
-Note: Cron jobs use a stable symlink path. If the plugin moves after a Claude Code
-update, run /fix-scheduled-scripts to repair the symlink.
+Note: Cron jobs use a stable symlink path and the plugin's own Python environment.
+After every plugin update, run /fix-scheduled-scripts: it repairs the symlink and
+rebuilds the environment when the update needs it.
 
 Proceed? (yes/no)
 ```
 
-4. If yes:
-   - Get current crontab: `crontab -l > /tmp/current_cron 2>/dev/null || true`
-   - Append new entries
-   - Install: `crontab /tmp/current_cron`
-   - Clean up temp file
+4. If yes, change the crontab through files that only the user can read, so a failed read can never replace it with just these two lines:
+   - Save the current crontab to a working file:
+     ```bash
+     umask 077; crontab -l > ~/.claude/research-system-config/crontab.current; echo "exit $?"
+     ```
+     A non-zero exit with "no crontab for" in the error just means there is no crontab yet: go on with the empty file. Any other non-zero exit: stop without installing anything, remove `crontab.current`, and show the error
+   - Check for entries from an earlier setup:
+     ```bash
+     grep -E 'fetch_papers\.py|monitor_sources\.py' ~/.claude/research-system-config/crontab.current | grep research-system
+     ```
+     If this prints anything, the cron jobs already exist: don't add a second pair. Remove `crontab.current`, show the existing lines, and say that `/fix-scheduled-scripts` moves them onto the current paths and environment (to change their times, the user edits them with `crontab -e`)
+   - Copy `crontab.current` to `~/.claude/research-system-config/crontab.new` and append the entries above (with their comment lines) to the copy
+   - Install: `crontab ~/.claude/research-system-config/crontab.new`
+   - Keep the crontab from before setup, replacing any older copy, and remove the new file:
+     ```bash
+     mv ~/.claude/research-system-config/crontab.current ~/.claude/research-system-config/crontab.before-setup
+     rm ~/.claude/research-system-config/crontab.new
+     ```
+     Tell the user `crontab.before-setup` is their crontab from before setup
 
 5. Show what was added
 
@@ -317,7 +333,7 @@ Run validation checks:
 1. **Run one real fetch** (the only network step in setup; two to five requests to
    arXiv's OAI-PMH endpoint, plus Google Scholar if today is Sunday and a key was given):
    ```bash
-   cd ${CLAUDE_PLUGIN_ROOT}/scripts/automation && python3 fetch_papers.py
+   cd ${CLAUDE_PLUGIN_ROOT}/scripts/automation && ~/.claude/research-system-config/venv/bin/python fetch_papers.py
    ```
    - Check it runs without errors and reports the number of new arXiv papers harvested
    - It writes today's digest and, for Claude-mode topics, the candidates for the review
@@ -334,7 +350,7 @@ Run validation checks:
 
 4. **Run the keyword dry run** and walk through it with the user:
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/keyword_dryrun.py
+   ~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/keyword_dryrun.py
    ```
    - For each topic it shows papers per day in its categories and, per keyword, hits per
      day with sample titles; a keyword flagged `high volume` is probably matching a
@@ -361,19 +377,21 @@ Cron Jobs:
 Next Steps:
 1. Customize keywords: edit [research_root]/.research-data/keywords.md
 2. Wait for first paper fetch (tomorrow at [fetch_time])
-   OR run manually: cd ${CLAUDE_PLUGIN_ROOT}/scripts/automation && python3 fetch_papers.py
+   OR run manually: /fetch-papers
 3. Each morning run /generate-research-digest: it has Claude read the candidates for
    your Claude-mode topics and creates research-today.md
 4. Download PDFs of interest to topic Sources/ folders; the evening job queues them for summaries
 5. On Sundays run /filter-research-digest after /generate-research-digest to trim the Google Scholar results
 6. Run /test-keywords any time to see what your keywords are matching, and /configure-topics to change a topic's categories or mode later
 
-If cron jobs break after Claude Code updates:
-- Run /fix-scheduled-scripts to repair the symlink
+After every plugin update, or if cron jobs break after Claude Code updates:
+- Run /fix-scheduled-scripts to repair the symlink and rebuild the Python environment when needed
 
 Files Created:
 - ~/.claude/research-system-config/config.yaml
 - ~/.claude/research-system-config/plugin (symlink to plugin directory)
+- ~/.claude/research-system-config/venv (the plugin's Python environment)
+- ~/.claude/research-system-config/crontab.before-setup (your crontab from before setup)
 - [research_root]/.research-data/keywords.md
 - [research_root]/.research-data/ (tracking directory)
 - [count] topic folders in [research_root]
@@ -386,11 +404,12 @@ Logs will be saved to:
 ## Error Handling
 
 - **Plugin directory not found**: Show error, explain installation needed
-- **Python dependencies missing**: Show pip install command
+- **uv not installed**: Give the user uv's installation page, https://docs.astral.sh/uv/getting-started/installation/, and stop setup
+- **Environment build failed**: Show uv's error and stop setup; /fix-scheduled-scripts or a new run of setup retries it
 - **Research directory can't be created**: Show permission error
 - **Crontab access denied**: Show manual cron setup instructions
 - **Invalid API key format**: Warn but continue (user can fix later)
-- **Cron job already exists**: Detect duplicates, offer to replace or skip
+- **Cron job already exists**: Step 7 finds research-system entries from an earlier setup and adds no second pair; `/fix-scheduled-scripts` moves the existing ones onto the current paths and environment
 - **Symlink creation fails**: Show error, suggest checking permissions
 
 ## Notes
@@ -399,6 +418,7 @@ Logs will be saved to:
 - No network access until Step 8; category volumes come from `config/arxiv-categories.md`
 - Cron jobs are appended to existing crontab (doesn't remove other jobs)
 - Cron jobs use a stable symlink path that survives plugin directory changes
-- If plugin moves, run /fix-scheduled-scripts to update the symlink
+- Every script runs with the plugin's own Python environment, ~/.claude/research-system-config/venv, built with uv from the plugin's requirements.txt. It lives outside the plugin folder, so updates don't remove it
+- After every plugin update, run /fix-scheduled-scripts: it updates the symlink and rebuilds the environment when the update changed requirements.txt
 - Test commands help verify setup before first real run
 - User can re-run setup to reconfigure (will ask about overwriting)

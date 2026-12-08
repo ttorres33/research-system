@@ -118,7 +118,7 @@ def split_pdf_by_toc(pdf_path, output_dir, toc_entries, total_pages):
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python split_conference_pdf.py <pdf_path> [output_dir]")
+        print("Usage: split_conference_pdf.py <pdf_path> [output_dir]")
         sys.exit(1)
 
     pdf_path = sys.argv[1]

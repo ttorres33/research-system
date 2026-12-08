@@ -38,12 +38,14 @@ So whenever you draft, rewrite or judge a keyword:
 
 ## Step 1: Load Configuration and the Current Topics
 
+**Check the plugin's Python environment first:** run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/env_status.sh`. If it doesn't print `ready`, show the user its message and stop.
+
 1. Read `~/.claude/research-system-config/config.yaml`. Set
    `data_dir = [paths.research_root]/[paths.data]` and `keywords_file = [data_dir]/keywords.md`.
    If the config is missing, stop: the user should run `/setup-research-automation` first.
 2. Parse the file with the plugin's own parser, so you see exactly what the daily run sees:
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/automation/topics.py "[keywords_file]"
+   ~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/automation/topics.py "[keywords_file]"
    ```
    It prints a JSON array, one object per topic: `name`, `keywords`, `categories`, `mode`,
    `looking_for`, `uses_keywords`, `uses_claude`, `warnings`. A pre-0.4 file shows every
@@ -60,7 +62,7 @@ Category suggestions are better when based on where a topic's papers actually la
 1. Check for harvest files: `ls "[data_dir]/arxiv-harvest/" 2>/dev/null`.
 2. If there are any, run the dry run:
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/keyword_dryrun.py
+   ~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/keyword_dryrun.py
    ```
    If there are none (the scheduled run has not happened on this version yet), add
    `--harvest`, which fetches one day into memory in a few seconds and saves nothing.

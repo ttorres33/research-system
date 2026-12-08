@@ -171,9 +171,9 @@ will match dozens of unrelated papers a week unless the topic has categories:
 
 1. **Test the setup**:
    ```bash
-   cd scripts/automation
-   python3 fetch_papers.py  # Harvest arXiv and write today's digest
-   python3 ../utilities/keyword_dryrun.py  # What each keyword matches (or /test-keywords)
+   cd scripts/automation  # from the plugin folder
+   ~/.claude/research-system-config/venv/bin/python fetch_papers.py  # Harvest arXiv and write today's digest
+   ~/.claude/research-system-config/venv/bin/python ../utilities/keyword_dryrun.py  # What each keyword matches (or /test-keywords)
    ```
 
 2. **Check the cron jobs** are installed:

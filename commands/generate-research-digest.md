@@ -25,7 +25,9 @@ Generate summaries for new research papers and create a daily digest file.
 
 ## Step 2: Get Today's Date
 
-1. Run: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/calculate_dates.py`
+**Check the plugin's Python environment first:** run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/env_status.sh`. If it doesn't print `ready`, show the user its message and stop.
+
+1. Run: `~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/calculate_dates.py`
 2. Parse output to extract today's date in YYYY-MM-DD format
 3. Store as `today_date`
 
@@ -52,7 +54,7 @@ For each item in the queue:
    - If summary exists, skip (already processed)
 
 3. **Decide whether to split, then summarize:**
-   - Run: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/check_pdf_split.py "$pdf_path"`
+   - Run: `~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/check_pdf_split.py "$pdf_path"`
      - Prints `{"pages": N, "bytes": B, "split": true|false, "reason": "..."}`. A PDF is split when it has more than 40 pages, or is 20 MB or larger (the Read tool refuses larger files); otherwise one agent reads it whole. An `error` key means the file could not be opened: skip it with that reason
    - Calculate output path: change `Sources/file.pdf` to `Notes/file.md`
 
@@ -62,7 +64,7 @@ For each item in the queue:
    - Create temp directories:
      - Section PDFs: `/tmp/research-sections-{timestamp}`
      - Section summaries: `/tmp/research-summaries-{timestamp}`
-   - Run: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/split_pdf_by_sections.py "$pdf_path" "/tmp/research-sections-$timestamp"`
+   - Run: `~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/split_pdf_by_sections.py "$pdf_path" "/tmp/research-sections-$timestamp"`
      - This splits the PDF into chunks of about 4-15 pages along its outline (000_Introduction.pdf, 001_Methods.pdf, etc.), or 15-page runs when it has no outline. Each chunk's `title` in the JSON output lists the sections it covers
    - List section PDF files in numerical order
    - For each section PDF, spawn a research-summarizer agent IN PARALLEL:
@@ -72,7 +74,7 @@ For each item in the queue:
    - Wait for all agents to complete
    - Merge the section summaries into the Notes file. Write all three paths out in full (each bash call starts a fresh shell, so do not rely on shell variables between steps):
      ```bash
-     python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/merge_section_summaries.py "/tmp/research-sections-[timestamp]" "/tmp/research-summaries-[timestamp]" "[output_path]"
+     ~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/merge_section_summaries.py "/tmp/research-sections-[timestamp]" "/tmp/research-summaries-[timestamp]" "[output_path]"
      ```
      Python writes the header (tags shared by the most sections, title and date from the first section that has them), appends the section bodies in order with their frontmatter removed, and moves every chunk's `## Key Findings` block into one block after the first section. Do not strip frontmatter or concatenate the files by hand.
      - Exit code 2 with `missing summary for` / `is empty` / `cannot read` lines names each section whose summary is missing, empty or unreadable; nothing was written. Re-run those sections' agents and call the merge again
@@ -126,7 +128,7 @@ keepers into the digest. Run it before Step 6 so the archived and linked digest 
    `triage_dir = /tmp/research-triage-{today_date}`, and write both paths out in full
    (each bash call starts a fresh shell, so do not rely on shell variables between steps):
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/apply_claude_triage.py prepare "[candidates_file]" "/tmp/research-triage-[today_date]"
+   ~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/apply_claude_triage.py prepare "[candidates_file]" "/tmp/research-triage-[today_date]"
    ```
    This writes batch files of at most 40 papers each. Every batch carries all the Claude
    topics' briefs (with the topic's keywords as examples), the exclusions, and per paper
@@ -156,7 +158,7 @@ keepers into the digest. Run it before Step 6 so the archived and linked digest 
 
 5. **Wait for all agents**, then apply the results:
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/apply_claude_triage.py apply "[candidates_file]" "/tmp/research-triage-[today_date]"
+   ~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/apply_claude_triage.py apply "[candidates_file]" "/tmp/research-triage-[today_date]"
    ```
    Python rewrites the digest: each topic's pending line becomes
    `_Claude reviewed N candidates, kept K._` (N is the papers eligible for that topic)

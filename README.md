@@ -58,7 +58,7 @@ In Claude Code:
 ```
 
 The wizard will guide you through:
-- Installing Python dependencies (automated)
+- Building the plugin's Python environment with uv (shows the commands and asks first)
 - Configuring research directory location
 - Setting up research topics: keywords, arXiv categories, and whether Claude reads new papers for the topic
 - Configuring filter criteria
@@ -113,7 +113,7 @@ This command:
 - `/filter-research-digest` - Filter digest by relevance
 - `/update-research-filters` - Interactively refine filter criteria
 - `/setup-research-automation` - Configuration wizard
-- `/fix-scheduled-scripts` - Repair cron jobs after plugin directory changes
+- `/fix-scheduled-scripts` - Run after every plugin update: repairs the cron jobs' paths and builds or rebuilds the plugin's Python environment
 - `/fetch-papers` - Manually run paper fetching (instead of waiting for cron)
 - `/test-keywords` - Show what each topic and keyword matches against the last week of arXiv papers
 - `/configure-topics` - Walk through each topic's arXiv categories, mode and Claude brief; converts a pre-0.4 keywords file
@@ -205,6 +205,25 @@ search. Keyword matching is whole-word with no stemming. See
 [config/arxiv-categories.md](config/arxiv-categories.md) for category codes with their
 daily volumes.
 
+### Python environment
+
+The plugin's scripts and cron jobs run with their own Python environment,
+`~/.claude/research-system-config/venv`, never with whatever `python3` is on your PATH.
+It lives outside the plugin folder, so plugin updates don't remove it. Setup builds it with
+uv from the plugin's `requirements.txt` (a lockfile with a checksum for every package),
+after showing you the commands and asking. Each command checks the environment before it
+runs a script, and if it's missing or was built for another version, stops and tells you to
+run `/fix-scheduled-scripts`, which rebuilds it the same way.
+
+### Upgrading from 0.4
+
+0.5 runs every script from the plugin's Python environment instead of your `python3`.
+After updating, run `/fix-scheduled-scripts` once. It builds the environment and moves your
+cron jobs onto it (the stable folder and the environment's `python`), showing each change
+and asking first. It keeps your previous crontab in
+`~/.claude/research-system-config/crontab.before-fix`. Until then, the plugin's commands
+stop and point you there. You need [uv](https://docs.astral.sh/uv/) installed.
+
 ### Upgrading from 0.3
 
 Your existing `keywords.md` keeps working: every topic runs in keyword mode across all of
@@ -217,7 +236,7 @@ LLM-filter half and a keyword-filter half.
 
 ## Requirements
 
-- Python 3.10+
+- [uv](https://docs.astral.sh/uv/) (tested with uv 0.11.14). Setup uses it to build the plugin's Python 3.13 environment, and uv downloads Python 3.13 if it doesn't have it yet
 - Claude Code (for summarization)
 - SerpAPI key (optional, for Google Scholar - free tier: 250 searches/month)
 
@@ -241,9 +260,10 @@ LLM-filter half and a keyword-filter half.
 ## Troubleshooting
 
 ### Cron jobs stopped working
-After Claude Code updates, the plugin directory may move, breaking cron jobs:
-- Run `/fix-scheduled-scripts` to repair the symlink and update crontab
+After a plugin or Claude Code update, the plugin directory may move, or the plugin's Python environment may need a rebuild:
+- Run `/fix-scheduled-scripts` to repair the symlink, rebuild the environment if needed, and update the crontab
 - This updates the stable symlink at `~/.claude/research-system-config/plugin`
+- A log line with `venv/bin/python: No such file or directory` or `ModuleNotFoundError` means the environment is missing or out of date; `/fix-scheduled-scripts` rebuilds it
 
 ### No papers in digest
 - Run `/check-logs` to see if there are errors
@@ -268,12 +288,9 @@ After Claude Code updates, the plugin directory may move, breaking cron jobs:
 
 ## Development
 
-- **How it works**: [scripts/automation/fetch_papers.py](scripts/automation/fetch_papers.py) runs from cron. It harvests arXiv through [arxiv_harvest.py](scripts/automation/arxiv_harvest.py), reads topics with [topics.py](scripts/automation/topics.py), matches keywords with [keyword_match.py](scripts/automation/keyword_match.py), renders the digest with [digest.py](scripts/automation/digest.py), and records Claude-mode candidates. `/generate-research-digest` then runs the review through [scripts/utilities/apply_claude_triage.py](scripts/utilities/apply_claude_triage.py), which prepares batch files for review agents and writes the kept papers back into the digest. Cron does the fetching in plain Python; Claude only runs inside commands.
-- **Tests**: plain `unittest`, no network. See [docs/test.md](docs/test.md).
-  ```bash
-  python3 -m unittest discover -s tests -t . -p "test_*.py"
-  ```
-- **Dependencies**: `requirements.in` lists the direct dependencies; `requirements.txt` is generated from it with `uv pip compile` (command in the file header) and must not be edited by hand.
+- **How it works**: [scripts/automation/fetch_papers.py](scripts/automation/fetch_papers.py) runs from cron. It harvests arXiv through [arxiv_harvest.py](scripts/automation/arxiv_harvest.py), reads topics with [topics.py](scripts/automation/topics.py), matches keywords with [keyword_match.py](scripts/automation/keyword_match.py), renders the digest with [digest.py](scripts/automation/digest.py), and records Claude-mode candidates. `/generate-research-digest` then runs the review through [scripts/utilities/apply_claude_triage.py](scripts/utilities/apply_claude_triage.py), which prepares batch files for review agents and writes the kept papers back into the digest. Cron does the fetching in plain Python; Claude only runs inside commands. Every command first runs [scripts/utilities/env_status.sh](scripts/utilities/env_status.sh), which says whether the plugin's Python environment exists and was built from this version's `requirements.txt`.
+- **Tests**: plain `unittest`, no network, run from the repo's own `.venv`. For how to build it and run the tests, see [docs/test.md](docs/test.md).
+- **Dependencies**: `requirements.in` lists the direct dependencies; `requirements.txt` is generated from it with `uv pip compile` (command in the file header, including `--no-build`) and must not be edited by hand. Environments install from it with `--require-hashes`, so every package is checked against its checksum.
 
 ## License
 

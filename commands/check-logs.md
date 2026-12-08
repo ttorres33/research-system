@@ -100,6 +100,7 @@ Recent activity:
 Based on findings, suggest:
 
 - `/fix-scheduled-scripts` - if path errors detected
+- `/fix-scheduled-scripts` - if a log shows `venv/bin/python: No such file or directory` or `ModuleNotFoundError`: the plugin's Python environment is missing or was built for another version, and this command builds or rebuilds it
 - `/setup-research-automation` - if config missing
 - `crontab -l | grep research` - if no recent log entries
 - `/fetch-papers` - to manually trigger paper fetching
@@ -111,6 +112,7 @@ Based on findings, suggest:
 - **Config not found**: Run `/setup-research-automation` first
 - **Empty logs**: Scripts may not have run yet, check cron setup
 - **Permission errors**: Note the issue, suggest checking file permissions
+- **`venv/bin/python: No such file or directory` or `ModuleNotFoundError`**: The plugin's Python environment is missing or out of date; suggest `/fix-scheduled-scripts`
 
 ## Notes
 
