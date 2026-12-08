@@ -5,7 +5,7 @@ fetched 2026-09-14. "New papers per weekday" is the average number of new submis
 that primary category over three ordinary weekday mailings in September 2026; it is a rough
 size guide for choosing between keyword mode and Claude mode, not a live number.
 
-Refresh with `python3 scripts/utilities/keyword_dryrun.py --volumes` for current volumes.
+Refresh with `~/.claude/research-system-config/venv/bin/python scripts/utilities/keyword_dryrun.py --volumes`, run from the plugin folder, for current volumes.
 The wizard suggests keyword mode when a topic's categories add up to more than 60 a day.
 
 High-volume categories, where a generic phrase will match hundreds of unrelated papers a

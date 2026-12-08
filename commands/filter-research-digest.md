@@ -25,6 +25,8 @@ Filter a research digest to show only papers relevant to your business focus.
 
 ## Step 2: Identify Digest to Filter
 
+**Check the plugin's Python environment first:** run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/env_status.sh`. If it doesn't print `ready`, show the user its message and stop.
+
 1. Ask user which digest to filter using AskUserQuestion:
    - Option 1: "Today's digest"
    - Option 2: "Most recent Sunday digest" (largest, weekly Google Scholar)
@@ -32,10 +34,10 @@ Filter a research digest to show only papers relevant to your business focus.
 
 2. Based on answer:
    - If "Today's digest":
-     - Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/calculate_dates.py`
+     - Run `~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/calculate_dates.py`
      - Extract today's date from output
    - If "Sunday digest":
-     - Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/calculate_dates.py`
+     - Run `~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/calculate_dates.py`
      - Extract "Last Sunday" date from output
    - If "Specify date": Use provided date
 

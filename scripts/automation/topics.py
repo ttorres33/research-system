@@ -15,7 +15,8 @@ A `looking for` value continues on indented lines. Keys are case-insensitive.
 Lines that are neither a heading, a setting nor a `- keyword` are ignored, and a top-level
 `# Heading` ends the current topic, so a template's tips section is never read as keywords.
 
-Run as a script to see what the daily run sees:  python3 topics.py path/to/keywords.md
+Run as a script, with the plugin's Python environment, to see what the daily run sees:
+    ~/.claude/research-system-config/venv/bin/python topics.py path/to/keywords.md
 prints the topics as a JSON array (name, keywords, categories, mode, looking_for,
 uses_keywords, uses_claude, warnings). The /configure-topics command relies on it.
 """

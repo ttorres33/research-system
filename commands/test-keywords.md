@@ -17,13 +17,15 @@ not affected.
 
 ## Step 2: Run the Dry Run
 
+**Check the plugin's Python environment first:** run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/env_status.sh`. If it doesn't print `ready`, show the user its message and stop.
+
 1. Check for harvest files:
    ```bash
    ls "[research_root]/[paths.data]/arxiv-harvest/" 2>/dev/null
    ```
 2. If there are files, run:
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/keyword_dryrun.py
+   ~/.claude/research-system-config/venv/bin/python ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/keyword_dryrun.py
    ```
    If there are none (first day, or the scheduled run has not happened yet), add `--harvest`
    so one day is fetched into memory; this takes a few seconds and is not saved.

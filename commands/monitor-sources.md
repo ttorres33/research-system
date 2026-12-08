@@ -19,9 +19,11 @@ Manually trigger scanning of Sources folders for new PDFs instead of waiting for
 
 ## Step 2: Run Monitor Script
 
+**Check the plugin's Python environment first:** run `sh ${CLAUDE_PLUGIN_ROOT}/scripts/utilities/env_status.sh`. If it doesn't print `ready`, show the user its message and stop.
+
 1. **Run the monitor script:**
    ```bash
-   cd ${CLAUDE_PLUGIN_ROOT}/scripts/automation && python3 monitor_sources.py
+   cd ${CLAUDE_PLUGIN_ROOT}/scripts/automation && ~/.claude/research-system-config/venv/bin/python monitor_sources.py
    ```
 
 2. **Capture output** - the script will show:
